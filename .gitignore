@@ -6,6 +6,7 @@ node_modules
 docs/
 Implementation_plan.md
 *quickstart.md
+vsstart.md
 *.log
 .env
 .env.*
