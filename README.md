@@ -44,6 +44,18 @@
 
 ---
 
+**Settings**
+
+| Setting | Default | Description |
+|---|---|---|
+| `codementor.enableAI` | `true` | Use Gemini when a key is set and you consent; `false` forces offline hints. |
+| `codementor.model` | `gemini-2.5-flash` | Gemini model used for explanations. |
+| `codementor.excludePatterns` | `[]` | Globs (e.g. `**/secrets/**`, `*Private*.java`) of files that are never sent to the AI. |
+
+The sidebar also has a **Tutor Style** dropdown (Hint, Explain, Guided) that controls how the next hint is written.
+
+---
+
 ## 🚀 Getting Started
 
 1. Open any Java file (`.java`) in VS Code.
@@ -62,6 +74,8 @@
 | **Explain Error** | `codementor.explainError` | Compiles/runs the current Java file and displays pedagogical guidance in the sidebar. |
 | **Give Hint** | `codementor.giveHint` | Reveals the next progressive hint for the active error. |
 | **Try Again** | `codementor.tryAgain` | Clears previous error states and re-runs analysis on the active file. |
+| **Explain More** | `codementor.explainMore` | Gives a fuller explanation at the current hint level without unlocking the next hint. |
+| **Show Solution** | `codementor.showSolution` | After a confirmation dialog, explains the solution. Never edits your code. |
 | **Set API Key** | `codementor.setApiKey` | Prompts to securely store a Google Gemini API Key in VS Code SecretStorage. |
 
 ---

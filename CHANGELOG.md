@@ -2,6 +2,23 @@
 
 All notable changes to the "codementor" extension will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Tutor style selector (Hint / Explain / Guided), **Explain More** and **Show Solution** (confirmation required; never edits code).
+- Settings: `codementor.enableAI`, `codementor.model`, `codementor.excludePatterns`.
+- Compiler warnings from successful builds are shown in the editor.
+
+### Fixed
+- Default Gemini model is now `gemini-2.5-flash` (the old default was retired); API key is sent in a header.
+- First compiler *error* (not warning) is used for tutoring; unparsed `javac` failures are no longer reported as success.
+- Output over 1MB is reported as an output limit, not a timeout; program stdin is closed so `Scanner` programs end.
+- More reliable `main` class detection in multi-class files.
+- AI consent is only requested when an API key exists.
+- Hint level advances only after a hint is produced; the previous hint is passed to the AI.
+- Examples that copy the student's code are dropped outside solution mode.
+- Sidebar buttons were blocked by the Content Security Policy and now work.
+
 ## [0.0.1] - 2026-11-11
 
 ### Initial Release of CodeMentor
