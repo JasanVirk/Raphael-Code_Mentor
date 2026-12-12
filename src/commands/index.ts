@@ -3,8 +3,11 @@ import { SecretManager } from '../ai/secretManager';
 import { DiagnosticService } from '../java/diagnosticService';
 import { TutorViewProvider } from '../ui/tutorViewProvider';
 import { explainErrorCommand } from './explainError';
+import { explainMoreCommand } from './explainMore';
 import { giveHintCommand } from './giveHint';
 import { setApiKeyCommand } from './setApiKey';
+import { setModeCommand } from './setMode';
+import { showSolutionCommand } from './showSolution';
 import { tryAgainCommand } from './tryAgain';
 
 export function registerCommands(
@@ -19,6 +22,15 @@ export function registerCommands(
         ),
         vscode.commands.registerCommand('codementor.giveHint', () =>
             giveHintCommand(tutorProvider, secretManager)
+        ),
+        vscode.commands.registerCommand('codementor.explainMore', () =>
+            explainMoreCommand(tutorProvider, secretManager)
+        ),
+        vscode.commands.registerCommand('codementor.showSolution', () =>
+            showSolutionCommand(tutorProvider, secretManager)
+        ),
+        vscode.commands.registerCommand('codementor.setMode', (style: unknown) =>
+            setModeCommand(tutorProvider, style)
         ),
         vscode.commands.registerCommand('codementor.tryAgain', (editor?: vscode.TextEditor) =>
             tryAgainCommand(tutorProvider, diagnosticService, secretManager, editor)
@@ -38,4 +50,12 @@ export function registerCommands(
     );
 }
 
-export { explainErrorCommand, giveHintCommand, setApiKeyCommand, tryAgainCommand };
+export {
+    explainErrorCommand,
+    explainMoreCommand,
+    giveHintCommand,
+    setApiKeyCommand,
+    setModeCommand,
+    showSolutionCommand,
+    tryAgainCommand,
+};

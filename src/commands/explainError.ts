@@ -105,7 +105,7 @@ export async function explainErrorCommand(
                     tutorProvider.setLoading('Generating personalized tutoring explanation...');
                 }
 
-                const ai = await resolveProvider(secretManager);
+                const ai = await resolveProvider(secretManager, editor.document.fileName);
                 const request = {
                     diagnostic: primary,
                     context: codeContext.sourceCodeSnippet,
@@ -131,7 +131,7 @@ export async function explainErrorCommand(
 
                 tutorSession.startSession(editor.document.fileName, primary, tutorResponse, codeContext.sourceCodeSnippet);
                 if (tutorProvider) {
-                    tutorProvider.updateTutorResponse(tutorResponse, primary, 1);
+                    tutorProvider.updateTutorResponse(tutorResponse, primary, 1, tutorSession.getStyle(), false);
                 }
                 vscode.window.showInformationMessage(
                     `CodeMentor: Detected ${label} error on line ${primary.line}: ${primary.message}`

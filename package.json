@@ -44,6 +44,22 @@
         "icon": "$(lightbulb)"
       },
       {
+        "command": "codementor.explainMore",
+        "title": "CodeMentor: Explain More",
+        "category": "CodeMentor",
+        "icon": "$(book)"
+      },
+      {
+        "command": "codementor.showSolution",
+        "title": "CodeMentor: Show Solution",
+        "category": "CodeMentor"
+      },
+      {
+        "command": "codementor.setMode",
+        "title": "CodeMentor: Set Tutor Mode",
+        "category": "CodeMentor"
+      },
+      {
         "command": "codementor.tryAgain",
         "title": "CodeMentor: Try Again",
         "category": "CodeMentor",
@@ -69,6 +85,12 @@
           "default": true,
           "description": "Use the Gemini AI provider (requires an API key and your consent). When disabled, CodeMentor uses offline rule-based hints only."
         },
+        "codementor.excludePatterns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Glob patterns (e.g. **/secrets/**, *Private*.java). Matching files are never sent to the AI provider; offline hints are used instead."
+        },
         "codementor.model": {
           "type": "string",
           "default": "gemini-2.5-flash",
@@ -77,6 +99,12 @@
       }
     },
     "menus": {
+      "commandPalette": [
+        {
+          "command": "codementor.setMode",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "codementor.explainError",

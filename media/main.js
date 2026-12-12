@@ -17,14 +17,29 @@
             .replace(/'/g, '&#039;');
     }
 
-    // Post action back to the extension
-    window.postAction = function (type, payload) {
-        vscode.postMessage({ type, ...payload });
-    };
+    // The CSP only allows nonce'd scripts, so inline onclick handlers would be blocked.
+    // All interactions use data-action attributes and these delegated listeners instead.
+    const SIMPLE_ACTIONS = ['explainError', 'tryAgain', 'giveHint', 'explainMore', 'showSolution'];
 
-    window.jumpToLine = function (line) {
-        vscode.postMessage({ type: 'jumpToLine', line: Number(line) });
-    };
+    document.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target.closest('[data-action]') : null;
+        if (!target || target.hasAttribute('disabled')) {
+            return;
+        }
+        const action = target.getAttribute('data-action');
+        if (action === 'jumpToLine') {
+            vscode.postMessage({ type: 'jumpToLine', line: Number(target.getAttribute('data-line')) });
+        } else if (SIMPLE_ACTIONS.includes(action)) {
+            vscode.postMessage({ type: action });
+        }
+    });
+
+    document.addEventListener('change', (event) => {
+        const target = event.target;
+        if (target instanceof HTMLSelectElement && target.getAttribute('data-role') === 'mode-select') {
+            vscode.postMessage({ type: 'setMode', mode: target.value });
+        }
+    });
 
     // Renderers for UI states
     function renderEmpty() {
@@ -35,7 +50,7 @@
                 <div class="state-desc">Open a Java file and run <strong>CodeMentor: Explain Error</strong> to analyze compiler or runtime mistakes.</div>
             </div>
             <div class="button-group">
-                <button class="cm-btn" onclick="postAction('explainError')">
+                <button class="cm-btn" data-action="explainError">
                     &#9654; Explain Active Java File
                 </button>
             </div>
@@ -61,7 +76,7 @@
                 <div class="state-desc">${escapeHtml(text)}</div>
             </div>
             <div class="button-group">
-                <button class="cm-btn secondary" onclick="postAction('tryAgain')">
+                <button class="cm-btn secondary" data-action="tryAgain">
                     &#8635; Run Analysis Again
                 </button>
             </div>
@@ -75,7 +90,7 @@
                 <p>${escapeHtml(message)}</p>
             </div>
             <div class="button-group">
-                <button class="cm-btn" onclick="postAction('explainError')">
+                <button class="cm-btn" data-action="explainError">
                     &#8635; Retry Analysis
                 </button>
             </div>
@@ -84,6 +99,8 @@
 
     function renderExplanation(payload) {
         const { response, diagnostic, hintLevel } = payload;
+        const mode = ['hint', 'explain', 'guided'].includes(payload.mode) ? payload.mode : 'hint';
+        const solutionShown = Boolean(payload.solutionShown);
         const currentLevel = hintLevel || 1;
         const line = diagnostic ? diagnostic.line : (response.location ? response.location.line : 1);
         const canNextHint = currentLevel < 3 && response.nextHintAvailable !== false;
@@ -118,7 +135,7 @@
             <div class="card error-banner">
                 <div class="error-header">
                     <div class="error-title">${escapeHtml(response.errorSummary)}</div>
-                    <span class="line-chip" title="Click to view line in editor" onclick="jumpToLine(${line})">Line ${line}</span>
+                    <span class="line-chip" title="Click to view line in editor" data-action="jumpToLine" data-line="${line}">Line ${line}</span>
                 </div>
                 <div class="section-title">What Happened</div>
                 <p>${escapeHtml(response.whatHappened)}</p>
@@ -148,16 +165,38 @@
                 <p>${escapeHtml(response.hint)}</p>
             </div>
 
+            ${solutionShown ? `
+            <div class="card">
+                <div class="section-title">&#128273; Solution Explanation</div>
+                <p>You asked for the solution, so the hint above explains the reasoning. CodeMentor never edits your code: make the change yourself, then press Try Again.</p>
+            </div>` : ''}
+
             ${exampleHtml}
             ${questionHtml}
 
+            <!-- Tutor style selector -->
+            <div class="card mode-card">
+                <label class="section-title" for="mode-select">Tutor Style (next hint)</label>
+                <select id="mode-select" class="mode-select" data-role="mode-select">
+                    <option value="hint" ${mode === 'hint' ? 'selected' : ''}>Hint - nudge me</option>
+                    <option value="explain" ${mode === 'explain' ? 'selected' : ''}>Explain - tell me more</option>
+                    <option value="guided" ${mode === 'guided' ? 'selected' : ''}>Guided - ask me questions</option>
+                </select>
+            </div>
+
             <!-- Action Buttons -->
             <div class="button-group">
-                <button class="cm-btn" onclick="postAction('giveHint')" ${!canNextHint ? 'disabled' : ''}>
+                <button class="cm-btn" data-action="giveHint" ${!canNextHint ? 'disabled' : ''}>
                     ${canNextHint ? `&#128161; Give Another Hint (${currentLevel + 1}/3)` : '&#10003; All Hints Unlocked'}
                 </button>
-                <button class="cm-btn secondary" onclick="postAction('tryAgain')">
+                <button class="cm-btn secondary" data-action="explainMore">
+                    &#128214; Explain More
+                </button>
+                <button class="cm-btn secondary" data-action="tryAgain">
                     &#8635; Try Again (Re-analyze)
+                </button>
+                <button class="cm-btn secondary" data-action="showSolution">
+                    &#128273; Show Solution (confirm first)
                 </button>
             </div>
         `;

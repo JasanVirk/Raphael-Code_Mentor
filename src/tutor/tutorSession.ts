@@ -1,11 +1,16 @@
 import { TutorResponse } from '../ai/schema';
 import { JavaDiagnostic } from '../java/types';
 
+/** Teaching styles the student can choose for follow-up requests. */
+export type TutorStyle = 'hint' | 'explain' | 'guided';
+
 export class TutorSession {
     private currentFile: string | null = null;
     private currentDiagnostic: JavaDiagnostic | null = null;
     private currentResponse: TutorResponse | null = null;
     private hintLevel: number = 1;
+    private style: TutorStyle = 'hint';
+    private solutionShown = false;
     private readonly maxHintLevel: number = 3;
 
     private currentContextSnippet: string = '';
@@ -21,6 +26,23 @@ export class TutorSession {
         this.currentResponse = initialResponse;
         this.currentContextSnippet = contextSnippet || '';
         this.hintLevel = 1;
+        this.solutionShown = false;
+    }
+
+    public getStyle(): TutorStyle {
+        return this.style;
+    }
+
+    public setStyle(style: TutorStyle): void {
+        this.style = style;
+    }
+
+    public isSolutionShown(): boolean {
+        return this.solutionShown;
+    }
+
+    public setSolutionShown(shown: boolean): void {
+        this.solutionShown = shown;
     }
 
     public getHintLevel(): number {
@@ -68,6 +90,7 @@ export class TutorSession {
         this.currentResponse = null;
         this.currentContextSnippet = '';
         this.hintLevel = 1;
+        this.solutionShown = false;
     }
 }
 

@@ -298,3 +298,21 @@ button.cm-btn.secondary {
 button.cm-btn.secondary:hover:not(:disabled) {
     background: var(--vscode-button-secondaryHoverBackground, rgba(255, 255, 255, 0.18));
 }
+
+/* Tutor style selector */
+.mode-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mode-select {
+    width: 100%;
+    padding: 4px 6px;
+    color: var(--vscode-dropdown-foreground);
+    background: var(--vscode-dropdown-background);
+    border: 1px solid var(--vscode-dropdown-border, var(--cm-card-border));
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: inherit;
+}

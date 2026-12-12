@@ -35,6 +35,17 @@ export class TutorViewProvider implements vscode.WebviewViewProvider {
                 case 'explainError':
                     vscode.commands.executeCommand('codementor.explainError');
                     break;
+                case 'explainMore':
+                    vscode.commands.executeCommand('codementor.explainMore');
+                    break;
+                case 'showSolution':
+                    vscode.commands.executeCommand('codementor.showSolution');
+                    break;
+                case 'setMode':
+                    if (typeof message.mode === 'string') {
+                        vscode.commands.executeCommand('codementor.setMode', message.mode);
+                    }
+                    break;
                 case 'jumpToLine':
                     if (typeof message.line === 'number') {
                         vscode.commands.executeCommand('codementor.jumpToLine', message.line);
@@ -56,7 +67,9 @@ export class TutorViewProvider implements vscode.WebviewViewProvider {
     public updateTutorResponse(
         response: TutorResponse,
         diagnostic?: JavaDiagnostic,
-        hintLevel: number = 1
+        hintLevel: number = 1,
+        mode: string = 'hint',
+        solutionShown: boolean = false
     ): void {
         if (this.view) {
             this.view.webview.postMessage({
@@ -65,6 +78,8 @@ export class TutorViewProvider implements vscode.WebviewViewProvider {
                     response,
                     diagnostic,
                     hintLevel,
+                    mode,
+                    solutionShown,
                 },
             });
         }
