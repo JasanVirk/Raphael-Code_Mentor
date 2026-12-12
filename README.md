@@ -30,8 +30,17 @@
 ## 📋 Requirements
 
 - **Java Development Kit (JDK)**: `javac` and `java` must be installed and accessible in your system `PATH`.
-- **VS Code**: Version `^1.90.0` or higher.
+- **VS Code**: Version `1.137.0` or higher (see `engines.vscode` in `package.json`).
 - *(Optional)* **Google Gemini API Key**: For intelligent AI explanations. If not provided, CodeMentor seamlessly falls back to rule-based pedagogical hints.
+
+---
+
+## ⚠️ Execution, Privacy & Limitations
+
+- **Your Java code is compiled and run locally on your machine** when you run *Explain Error* / *Try Again*. It is never run just because a file is opened. A 10-second timeout and a 1MB output cap are safeguards, **not** a security sandbox, so only analyze code you trust.
+- **Standard input is closed** for the program, so code that reads `System.in` (e.g. `Scanner`) sees end-of-input.
+- **Single-file scope:** one `.java` file (plus same-folder classes). Maven/Gradle projects are not supported.
+- **AI privacy:** only a small excerpt of code around the error and the diagnostic are sent to Google Gemini, and only after you set an API key and allow it. Set `codementor.enableAI` to `false` to use offline hints only. `codementor.model` selects the Gemini model (default `gemini-2.5-flash`).
 
 ---
 

@@ -15,3 +15,5 @@ vsc-extension-quickstart.md
 **/*.ts
 **/.vscode-test.*
 *.log
+vsstart.md
+CLAUDE.md

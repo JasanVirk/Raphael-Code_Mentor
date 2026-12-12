@@ -61,6 +61,21 @@
         "category": "CodeMentor"
       }
     ],
+    "configuration": {
+      "title": "CodeMentor",
+      "properties": {
+        "codementor.enableAI": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use the Gemini AI provider (requires an API key and your consent). When disabled, CodeMentor uses offline rule-based hints only."
+        },
+        "codementor.model": {
+          "type": "string",
+          "default": "gemini-2.5-flash",
+          "description": "Gemini model used for tutoring explanations."
+        }
+      }
+    },
     "menus": {
       "editor/title": [
         {

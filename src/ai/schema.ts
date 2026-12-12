@@ -30,5 +30,6 @@ export interface TutorRequest {
     mode: TutorMode;
     hintLevel: number;
     userSelection?: string;
+    previousHint?: string;
     signal?: AbortSignal;
 }

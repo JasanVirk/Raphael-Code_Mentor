@@ -65,50 +65,140 @@ export class JavaRunner {
     }
 
     /**
-     * Finds the primary class containing the `main` method in the specified source file.
+     * Finds the top-level class in the source file that declares `public static void main(String[] ...)`
+     * and has a compiled .class file in tempDir. Prefers the class named after the file.
      */
     public async findMainClassName(sourceFile: string, tempDir: string): Promise<string | null> {
         try {
             const content = await fs.promises.readFile(sourceFile, 'utf-8');
-
-            // Find class names with main method
-            const classRegex = /(?:public\s+)?class\s+([A-Za-z0-9_$]+)[^{]*\{([\s\S]*?)(?=\n(?:public\s+)?class|\s*$)/g;
-            let match: RegExpExecArray | null;
-
-            while ((match = classRegex.exec(content)) !== null) {
-                const className = match[1];
-                const classBody = match[2];
-                if (/static\s+void\s+main\s*\(/.test(classBody) || /void\s+main\s*\(/.test(classBody)) {
-                    const classFile = path.join(tempDir, `${className}.class`);
-                    if (fs.existsSync(classFile)) {
-                        return className;
-                    }
-                }
+            const candidates = this.findClassesWithMain(content).filter((cls) =>
+                fs.existsSync(path.join(tempDir, `${cls}.class`))
+            );
+            if (candidates.length === 0) {
+                return null;
             }
-
-            // Fallback: Check if file basename matching class exists in tempDir
             const baseName = path.basename(sourceFile, '.java');
-            const defaultClassFile = path.join(tempDir, `${baseName}.class`);
-            if (fs.existsSync(defaultClassFile) && /main\s*\(/.test(content)) {
-                return baseName;
-            }
-
-            // Fallback: Check all generated non-inner .class files
-            const files = await fs.promises.readdir(tempDir);
-            const topLevelClasses = files
-                .filter((f) => f.endsWith('.class') && !f.includes('$'))
-                .map((f) => path.basename(f, '.class'));
-
-            for (const cls of topLevelClasses) {
-                if (content.includes(`class ${cls}`) && /main\s*\(/.test(content)) {
-                    return cls;
-                }
-            }
+            return candidates.includes(baseName) ? baseName : candidates[0];
         } catch {
             // Ignore inspection errors and return null
         }
 
         return null;
+    }
+
+    /**
+     * Returns names of top-level types whose own body (not nested types) declares a static main method.
+     */
+    public findClassesWithMain(source: string): string[] {
+        const text = this.stripCommentsAndLiterals(source);
+        const result: string[] = [];
+        const declRegex = /\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/y;
+
+        let depth = 0;
+        let pending: string | null = null;
+        let current: string | null = null;
+        let ownBody = '';
+
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (depth === 0 && /[cier]/.test(ch) && (i === 0 || /[^\w$]/.test(text[i - 1]))) {
+                declRegex.lastIndex = i;
+                const m = declRegex.exec(text);
+                if (m) {
+                    pending = m[1];
+                    i += m[0].length - 1;
+                    continue;
+                }
+            }
+            if (ch === '{') {
+                depth++;
+                if (depth === 1 && pending) {
+                    current = pending;
+                    pending = null;
+                    ownBody = '';
+                    continue;
+                }
+            } else if (ch === '}') {
+                depth--;
+                if (depth === 0 && current) {
+                    if (/\bstatic\s+void\s+main\s*\(\s*(?:final\s+)?String\s*(?:\[\s*\]|\.\.\.)\s*\w+\s*\)|\bstatic\s+void\s+main\s*\(\s*(?:final\s+)?String\s+\w+\s*\[\s*\]\s*\)/.test(ownBody)) {
+                        result.push(current);
+                    }
+                    current = null;
+                }
+                if (depth < 0) {
+                    depth = 0;
+                }
+                continue;
+            }
+            if (depth === 1 && current) {
+                ownBody += ch;
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Blanks out comments, string/char literals and text blocks while preserving length.
+     */
+    private stripCommentsAndLiterals(src: string): string {
+        const out: string[] = [];
+        let i = 0;
+        const blank = (c: string) => (c === '\n' || c === '\r' ? c : ' ');
+        while (i < src.length) {
+            const two = src.substr(i, 2);
+            const three = src.substr(i, 3);
+            if (two === '//') {
+                while (i < src.length && src[i] !== '\n') {
+                    out.push(' ');
+                    i++;
+                }
+            } else if (two === '/*') {
+                out.push(' ', ' ');
+                i += 2;
+                while (i < src.length && src.substr(i, 2) !== '*/') {
+                    out.push(blank(src[i]));
+                    i++;
+                }
+                if (i < src.length) {
+                    out.push(' ', ' ');
+                    i += 2;
+                }
+            } else if (three === '"""') {
+                out.push(' ', ' ', ' ');
+                i += 3;
+                while (i < src.length && src.substr(i, 3) !== '"""') {
+                    out.push(blank(src[i]));
+                    i++;
+                }
+                if (i < src.length) {
+                    out.push(' ', ' ', ' ');
+                    i += 3;
+                }
+            } else if (src[i] === '"' || src[i] === "'") {
+                const quote = src[i];
+                out.push(' ');
+                i++;
+                while (i < src.length && src[i] !== quote && src[i] !== '\n') {
+                    if (src[i] === '\\') {
+                        out.push(' ');
+                        i++;
+                    }
+                    if (i < src.length) {
+                        out.push(blank(src[i]));
+                        i++;
+                    }
+                }
+                if (i < src.length && src[i] === quote) {
+                    out.push(' ');
+                    i++;
+                }
+            } else {
+                out.push(src[i]);
+                i++;
+            }
+        }
+        return out.join('');
     }
 
     /**
@@ -140,27 +230,41 @@ export class JavaRunner {
 
         try {
             const args = ['-Xlint:all', '-d', tempDir, fileName];
-            await execFileAsync('javac', args, {
+            const { stdout, stderr } = await execFileAsync('javac', args, {
                 cwd: fileDir,
                 timeout: 15000,
                 signal,
             });
 
+            // Successful compiles can still emit -Xlint warnings on stderr.
+            const warningOutput = `${stdout || ''}\n${stderr || ''}`.trim();
             return {
                 success: true,
-                output: '',
+                output: warningOutput,
                 tempDir,
-                diagnostics: [],
+                diagnostics: diagnosticParser.parseCompilerOutput(warningOutput, filePath),
             };
         } catch (err: unknown) {
             // javac returns non-zero exit code when compilation fails with errors
             const execError = err as { stdout?: string; stderr?: string; message?: string };
             const combinedOutput = `${execError.stdout || ''}\n${execError.stderr || ''}`.trim();
             const diagnostics = diagnosticParser.parseCompilerOutput(combinedOutput, filePath);
+            const output = combinedOutput || execError.message || 'Compilation failed.';
+
+            // If javac failed but we could not parse any error, surface the raw output instead of hiding the failure.
+            if (!diagnostics.some((d) => d.severity === 'error')) {
+                diagnostics.unshift({
+                    kind: 'compile',
+                    file: filePath,
+                    line: 1,
+                    message: output.split(/\r?\n/).find((l) => l.trim().length > 0) || 'Compilation failed.',
+                    severity: 'error',
+                });
+            }
 
             return {
                 success: false,
-                output: combinedOutput || execError.message || 'Compilation failed.',
+                output,
                 tempDir,
                 diagnostics,
             };
@@ -203,12 +307,16 @@ export class JavaRunner {
         }
 
         try {
-            const { stdout, stderr } = await execFileAsync('java', ['-cp', '.', className], {
+            const pending = execFileAsync('java', ['-cp', '.', className], {
                 cwd: classDir,
                 timeout: timeoutMs,
                 maxBuffer: 1024 * 1024, // 1MB output limit
                 signal,
             });
+            // No interactive stdin: close it so Scanner(System.in) sees EOF instead of hanging until the timeout.
+            pending.child.stdin?.on('error', () => undefined);
+            pending.child.stdin?.end();
+            const { stdout, stderr } = await pending;
 
             return {
                 success: true,
@@ -221,14 +329,19 @@ export class JavaRunner {
         } catch (err: unknown) {
             const execError = err as {
                 killed?: boolean;
-                code?: number;
+                code?: number | string;
                 stdout?: string;
                 stderr?: string;
                 message?: string;
                 name?: string;
             };
 
-            const timedOut = Boolean(execError.killed || (execError.message && execError.message.includes('timed out')));
+            const outputLimitExceeded = execError.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+            const aborted = execError.name === 'AbortError' || execError.code === 'ABORT_ERR';
+            const timedOut =
+                !outputLimitExceeded &&
+                !aborted &&
+                Boolean(execError.killed || (execError.message && execError.message.includes('timed out')));
             const stderr = execError.stderr || '';
             const stdout = execError.stdout || '';
 
@@ -247,12 +360,26 @@ export class JavaRunner {
                 ];
             }
 
+            if (outputLimitExceeded && diagnostics.length === 0) {
+                diagnostics = [
+                    {
+                        kind: 'runtime',
+                        file: fallbackFile || className,
+                        line: 1,
+                        message: 'Program output exceeded the 1MB limit and was stopped. Check for a loop that prints forever.',
+                        exceptionType: 'OutputLimitExceeded',
+                        severity: 'error',
+                    },
+                ];
+            }
+
             return {
                 success: false,
                 stdout,
                 stderr: stderr || execError.message || '',
                 exitCode: typeof execError.code === 'number' ? execError.code : 1,
                 timedOut,
+                outputLimitExceeded,
                 diagnostics,
             };
         }

@@ -42,6 +42,10 @@ export class TutorSession {
         this.currentResponse = response;
     }
 
+    public getPreviousHint(): string | undefined {
+        return this.currentResponse?.hint;
+    }
+
     public getCurrentDiagnostic(): JavaDiagnostic | null {
         return this.currentDiagnostic;
     }

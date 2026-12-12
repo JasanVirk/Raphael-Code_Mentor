@@ -4,14 +4,17 @@ import { promptBuilder } from './promptBuilder';
 import { responseParser } from './responseParser';
 import { TutorRequest, TutorResponse } from './schema';
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+
 export class GeminiAiProvider implements AiProvider {
     public readonly providerName = 'GeminiAiProvider';
-    private readonly defaultModel = 'gemini-1.5-flash';
     private readonly timeoutMs = 15000;
+    private readonly maxAttempts = 2;
+    private readonly retryDelayMs = 1000;
 
     constructor(
         private readonly apiKey: string,
-        private readonly modelName: string = 'gemini-1.5-flash'
+        private readonly modelName: string = DEFAULT_GEMINI_MODEL
     ) {}
 
     public async explain(request: TutorRequest): Promise<TutorResponse> {
@@ -21,10 +24,8 @@ export class GeminiAiProvider implements AiProvider {
 
         const systemPrompt = promptBuilder.buildSystemPrompt();
         const userPrompt = promptBuilder.buildUserPrompt(request);
-
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${this.modelName || this.defaultModel}:generateContent?key=${encodeURIComponent(
-            this.apiKey.trim()
-        )}`;
+        const model = this.modelName && this.modelName.trim().length > 0 ? this.modelName.trim() : DEFAULT_GEMINI_MODEL;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
         const requestBody = {
             systemInstruction: {
@@ -39,39 +40,37 @@ export class GeminiAiProvider implements AiProvider {
             generationConfig: {
                 responseMimeType: 'application/json',
                 temperature: 0.2,
+                maxOutputTokens: 2048,
             },
         };
 
         let lastError: Error | null = null;
-        for (let attempt = 1; attempt <= 2; attempt++) {
+        for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
             if (request.signal?.aborted) {
                 throw new Error('Request was cancelled.');
             }
 
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+            const abortListener = () => controller.abort();
+            request.signal?.addEventListener('abort', abortListener);
+
+            let retryable = true;
             try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-
-                const abortListener = () => controller.abort();
-                if (request.signal) {
-                    request.signal.addEventListener('abort', abortListener);
-                }
-
                 const response = await fetch(endpoint, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-goog-api-key': this.apiKey.trim(),
+                    },
                     body: JSON.stringify(requestBody),
                     signal: controller.signal,
                 });
 
-                clearTimeout(timeoutId);
-                if (request.signal) {
-                    request.signal.removeEventListener('abort', abortListener);
-                }
-
                 if (!response.ok) {
-                    const errorText = await response.text();
-                    throw new Error(`Gemini API error (${response.status}): ${errorText}`);
+                    // Auth errors will not succeed on retry; never include the response body (may echo request details).
+                    retryable = response.status !== 400 && response.status !== 401 && response.status !== 403 && response.status !== 404;
+                    throw new Error(`Gemini API error (HTTP ${response.status})`);
                 }
 
                 const data = (await response.json()) as {
@@ -87,12 +86,22 @@ export class GeminiAiProvider implements AiProvider {
                     throw new Error('Empty response from Gemini API.');
                 }
 
-                return responseParser.parse(candidateText);
+                // Malformed JSON throws here and is retried once by the loop.
+                return responseParser.parse(candidateText, request);
             } catch (err: unknown) {
-                lastError = err instanceof Error ? err : new Error(String(err));
-                if (attempt < 2) {
-                    await new Promise((r) => setTimeout(r, 1000));
+                if (request.signal?.aborted) {
+                    throw new Error('Request was cancelled.');
                 }
+                lastError = err instanceof Error ? err : new Error(String(err));
+                if (!retryable) {
+                    break;
+                }
+                if (attempt < this.maxAttempts) {
+                    await new Promise((r) => setTimeout(r, this.retryDelayMs));
+                }
+            } finally {
+                clearTimeout(timeoutId);
+                request.signal?.removeEventListener('abort', abortListener);
             }
         }
 

@@ -32,5 +32,6 @@ export interface ExecutionResult {
     stderr: string;
     exitCode: number | null;
     timedOut: boolean;
+    outputLimitExceeded?: boolean;
     diagnostics: JavaDiagnostic[];
 }

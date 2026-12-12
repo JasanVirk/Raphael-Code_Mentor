@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { AiProvider, createAiProvider, fallbackProvider } from '../ai';
+import { fallbackProvider } from '../ai';
+import { resolveProvider } from '../ai/resolveProvider';
 import { SecretManager } from '../ai/secretManager';
 import { tutorSession } from '../tutor/tutorSession';
 import { TutorViewProvider } from '../ui/tutorViewProvider';
@@ -19,7 +20,10 @@ export async function giveHintCommand(
         return;
     }
 
-    const nextLevel = tutorSession.incrementHintLevel();
+    // The level only advances once a hint has actually been produced, so cancel/failure leaves state unchanged.
+    const nextLevel = tutorSession.getHintLevel() + 1;
+    const previousHint = tutorSession.getPreviousHint();
+    const previousResponse = tutorSession.getCurrentResponse();
 
     if (tutorProvider) {
         tutorProvider.setLoading(`Preparing Hint Level ${nextLevel} of 3...`);
@@ -35,55 +39,44 @@ export async function giveHintCommand(
             const abortController = new AbortController();
             token.onCancellationRequested(() => abortController.abort());
 
-            let ai: AiProvider = fallbackProvider;
-            if (secretManager) {
-                const hasConsent = await secretManager.requestConsentIfNeeded();
-                if (hasConsent) {
-                    const apiKey = await secretManager.getApiKey();
-                    if (apiKey && apiKey.trim().length > 0) {
-                        ai = createAiProvider(apiKey);
-                    }
+            const restorePrevious = () => {
+                if (tutorProvider && previousResponse) {
+                    tutorProvider.updateTutorResponse(previousResponse, diagnostic, tutorSession.getHintLevel());
                 }
-            }
+            };
 
+            const ai = await resolveProvider(secretManager);
             const contextSnippet = tutorSession.getCurrentContextSnippet();
+            const request = {
+                diagnostic,
+                context: contextSnippet,
+                mode: 'hint' as const,
+                hintLevel: nextLevel,
+                previousHint,
+            };
 
+            let hintResponse;
             try {
-                const hintResponse = await ai.explain({
-                    diagnostic,
-                    context: contextSnippet,
-                    mode: 'hint',
-                    hintLevel: nextLevel,
-                    signal: abortController.signal,
-                });
-
-                if (token.isCancellationRequested) {
-                    return;
-                }
-
-                tutorSession.updateResponse(hintResponse);
-
-                if (tutorProvider) {
-                    tutorProvider.updateTutorResponse(hintResponse, diagnostic, nextLevel);
-                }
+                hintResponse = await ai.explain({ ...request, signal: abortController.signal });
             } catch (err: unknown) {
                 if (token.isCancellationRequested) {
+                    restorePrevious();
                     return;
                 }
-
                 console.error('CodeMentor giveHint error:', err);
-                const fallbackResponse = await fallbackProvider.explain({
-                    diagnostic,
-                    context: contextSnippet,
-                    mode: 'hint',
-                    hintLevel: nextLevel,
-                });
+                hintResponse = await fallbackProvider.explain(request);
+            }
 
-                tutorSession.updateResponse(fallbackResponse);
+            if (token.isCancellationRequested) {
+                restorePrevious();
+                return;
+            }
 
-                if (tutorProvider) {
-                    tutorProvider.updateTutorResponse(fallbackResponse, diagnostic, nextLevel);
-                }
+            tutorSession.incrementHintLevel();
+            tutorSession.updateResponse(hintResponse);
+
+            if (tutorProvider) {
+                tutorProvider.updateTutorResponse(hintResponse, diagnostic, nextLevel);
             }
         }
     );
